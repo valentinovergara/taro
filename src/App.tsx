@@ -15,6 +15,7 @@ import { Friends } from './screens/Friends';
 import { Character } from './components/Character';
 import { Bell } from './components/Bell';
 import { Tour } from './components/Tour';
+import { Safe } from './components/Safe';
 import { BigThree } from './components/Feed';
 
 export type View = 'hoy' | 'mes' | 'historial' | 'cielo' | 'carta' | 'ajustes' | 'amigos';
@@ -46,14 +47,38 @@ export default function App() {
   const [route, setRoute] = useState(parseHash);
   const [sheet, setSheet] = useState<{ open: boolean; reading: Reading | null }>({ open: false, reading: null });
 
+  const busy = useRef<Promise<void> | null>(null), again = useRef(false);
   const refresh = useCallback(async () => {
-    try {
-      if (isLive && !(await auth.session())) { setStatus('signedout'); return; }
-      const s = await repo.load(); setSnap(s); setStatus(st => (st === 'recovery' ? st : 'ready'));
-    } catch (e) { setErr(e instanceof Error ? e.message : 'Error al cargar'); setStatus('error'); }
+    // Una sola carga a la vez; si llega otra petición mientras tanto, se repite al terminar.
+    if (busy.current) { again.current = true; return busy.current; }
+    const run = async () => {
+      try {
+        if (isLive && !(await auth.session())) { setStatus('signedout'); return; }
+        const s = await repo.load(); setSnap(s); setErr(''); setStatus(st => (st === 'recovery' ? st : 'ready'));
+      } catch (e) {
+        const m = e instanceof Error ? e.message : 'Error al cargar';
+        if (/refresh token|invalid.*(jwt|token)|session.*missing/i.test(m)) { await auth.signOut().catch(() => {}); setStatus('signedout'); return; }
+        setErr(m); setStatus(st => (st === 'ready' ? st : 'error'));
+      }
+    };
+    busy.current = run().finally(() => { busy.current = null; if (again.current) { again.current = false; refresh(); } });
+    return busy.current;
   }, []);
 
-  useEffect(() => { refresh(); const off1 = auth.onChange((_s, ev) => { if (ev === 'PASSWORD_RECOVERY') setStatus('recovery'); else if (ev !== 'TOKEN_REFRESHED') refresh(); }); const off2 = repo.subscribe(() => refresh()); return () => { off1(); off2(); }; }, [refresh]);
+  useEffect(() => {
+    refresh();
+    // Nunca llamar a Supabase dentro del aviso de sesión: se difiere para evitar bloqueos.
+    const off1 = auth.onChange((_s, ev) => {
+      if (ev === 'PASSWORD_RECOVERY') setStatus('recovery');
+      else if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT' || ev === 'USER_UPDATED') setTimeout(refresh, 0);
+    });
+    let t = 0;
+    const off2 = repo.subscribe(() => { clearTimeout(t); t = window.setTimeout(refresh, 400); });
+    // Al volver a la app después de un rato, refresca sin bloquear.
+    const vis = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { off1(); off2(); clearTimeout(t); document.removeEventListener('visibilitychange', vis); };
+  }, [refresh]);
   useEffect(() => { const f = () => setRoute(parseHash()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
 
   const viewed = useMemo(() => {
@@ -75,7 +100,7 @@ export default function App() {
   if (status === 'loading') return <div className="splash"><Character kind="nebula" size={140} className="breathe" /><p>Barajando…</p></div>;
   if (status === 'recovery') return <NewPassword onDone={() => { setStatus('loading'); refresh(); }} />;
   if (status === 'signedout') return <Login />;
-  if (status === 'error' || !snap) return <div className="splash"><Character kind="moon" mood="sleepy" size={140} /><p>No pudimos cargar Taro.</p><p className="muted">{err}</p><button className="btn" onClick={refresh}>Reintentar</button></div>;
+  if (status === 'error' || !snap) return <div className="splash"><Character kind="moon" mood="sleepy" size={140} /><p>Las cartas se enredaron un momento.</p><p className="muted">{err || 'No pudimos cargar Taro.'}</p><button className="btn btn-primary" onClick={() => { setStatus('loading'); refresh(); }}>Reintentar</button><button className="btn btn-ghost" onClick={() => window.location.reload()}>Recargar la página</button></div>;
   const me = snap.me;
   const needsBirth = !!me && !me.natal?.length && !snap.myMeta.birth && !snap.myMeta.birth_skipped;
   const isNew = !!me && !snap.myMeta.onboarded && snap.friendships.length === 0 && !snap.readings.some(r => r.user_id === me.id);
@@ -128,6 +153,7 @@ export default function App() {
             </div>
           </section>
         )}
+        <Safe key={view + route.handle} name={view} fallback={<div className="splash splash-inline"><p>Esta sección tuvo un problema.</p><button className="btn" onClick={() => window.location.reload()}>Recargar</button></div>}>
         {view === 'hoy' && <Today ctx={ctx} />}
         {view === 'mes' && <Month ctx={ctx} />}
         {view === 'historial' && <History ctx={ctx} />}
@@ -135,6 +161,7 @@ export default function App() {
         {view === 'carta' && <Natal ctx={ctx} />}
         {view === 'ajustes' && <Settings ctx={ctx} />}
         {view === 'amigos' && <Friends ctx={{ ...ctx, viewed: me, isMine: true, meta: snap.myMeta }} addHandle={route.add} />}
+        </Safe>
       </main>
 
       <nav className="bottomnav" aria-label="Secciones">

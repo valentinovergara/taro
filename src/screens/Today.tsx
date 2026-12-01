@@ -5,6 +5,7 @@ import { readingSummary } from '../lib/meanings';
 import { Character, SUIT_CHARACTER } from '../components/Character';
 import { TarotCard, Icon, Avatar } from '../components/ui';
 import { ShareStory } from '../components/ShareStory';
+import { Safe } from '../components/Safe';
 import { CardDetail } from './CardDetail';
 import { Feed, FeedCard } from '../components/Feed';
 import { Recs } from '../components/Recs';
@@ -81,9 +82,9 @@ function MyHome({ ctx }: { ctx: Ctx }) {
       )}
 
       <div className="home-cols">
-        <div className="home-main"><Feed ctx={ctx} /></div>
+        <div className="home-main"><Safe name="feed"><Feed ctx={ctx} /></Safe></div>
         <aside className="home-aside">
-          <Recs ctx={ctx} today={r} />
+          <Safe name="recs"><Recs ctx={ctx} today={r} /></Safe>
           <section className="panel mini-friends" aria-labelledby="mf-title">
             <div className="section-head"><h3 id="mf-title">Tu gente</h3><button type="button" className="link" onClick={() => ctx.go('amigos', ctx.snap.me!.handle)}>Ver todos</button></div>
             {friends.length === 0 ? <p className="fine">Agrega a tus amigos para ver sus tiradas aquí.</p> : (

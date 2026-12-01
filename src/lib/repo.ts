@@ -1,12 +1,17 @@
-import { createClient, type SupabaseClient, type Session } from '@supabase/supabase-js';
+import { createClient, processLock, type SupabaseClient, type Session } from '@supabase/supabase-js';
 import type { Reading } from './tarot';
 import type { Comment, Friendship, Profile, ProfileHit, ProfileMeta, Reaction } from './types';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-export const supabase: SupabaseClient | null = URL && KEY ? createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storage: typeof window !== 'undefined' ? window.localStorage : undefined } }) : null;
+export const supabase: SupabaseClient | null = URL && KEY ? createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', lock: processLock, storage: typeof window !== 'undefined' ? window.localStorage : undefined } }) : null;
 export const isLive = !!supabase;
+
+/** Corta cualquier espera que se quede colgada, para no dejar la app barajando para siempre. */
+export function withTimeout<T>(p: PromiseLike<T>, ms: number, msg: string): Promise<T> {
+  return new Promise<T>((ok, ko) => { const t = setTimeout(() => ko(new Error(msg)), ms); Promise.resolve(p).then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); ko(e); }); });
+}
 
 export interface Snapshot {
   me: Profile | null;
@@ -43,7 +48,12 @@ export interface Repo {
 
 /* ---------------- Supabase ---------------- */
 export const auth = {
-  async session(): Promise<Session | null> { return supabase ? (await supabase.auth.getSession()).data.session : null; },
+  async session(): Promise<Session | null> {
+    if (!supabase) return null;
+    const { data, error } = await withTimeout(supabase.auth.getSession(), 12000, 'La sesión tardó demasiado en responder.');
+    if (error) throw error;
+    return data.session;
+  },
   onChange(cb: (s: Session | null, event?: string) => void) { if (!supabase) return () => {}; const { data } = supabase.auth.onAuthStateChange((e, s) => cb(s, e)); return () => data.subscription.unsubscribe(); },
   redirect() { return window.location.origin + window.location.pathname; },
   async signIn(email: string, password: string) { const { error } = await supabase!.auth.signInWithPassword({ email, password }); if (error) throw error; },
@@ -75,7 +85,7 @@ export const liveRepo: Repo = {
     const sb = supabase!, s = await auth.session();
     const empty: Snapshot = { me: null, members: [], readings: [], friendships: [], comments: [], reactions: [], myMeta: {}, context: '' };
     if (!s) return empty;
-    const [pr, rd, fr, cm, rc, pn, rp] = await Promise.all([
+    const [pr, rd, fr, cm, rc, pn, rp] = await withTimeout(Promise.all([
       sb.from('profiles').select('*'),
       sb.from('readings').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(500),
       sb.from('friendships').select('*'),
@@ -83,7 +93,7 @@ export const liveRepo: Repo = {
       sb.from('reactions').select('reading_id,user_id,emoji,created_at').limit(5000),
       sb.from('private_notes').select('context,meta').eq('user_id', s.user.id).maybeSingle(),
       sb.from('reading_private').select('reading_id,note'),
-    ]);
+    ]), 15000, 'La base de datos tardó demasiado en responder.');
     for (const r of [pr, rd]) if (r.error) throw r.error;
     const members = (pr.data || []) as Profile[];
     const priv = new Map((rp.data || []).map((x: { reading_id: string; note: string }) => [x.reading_id, x.note]));

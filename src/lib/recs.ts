@@ -51,6 +51,6 @@ export function dailyRecs(date: string, suit: Suit | null, userSeed = ''): Daily
   const c = CATALOG[s];
   return {
     reason: suit ? c.reason : 'Aún no haces tu tirada: esta es la energía del día.',
-    items: [c.songs[n % 3], c.books[(n >> 3) % 3], c.movies[(n >> 6) % 3]],
+    items: [c.songs[n % c.songs.length], c.books[(n >>> 3) % c.books.length], c.movies[(n >>> 6) % c.movies.length]],
   };
 }

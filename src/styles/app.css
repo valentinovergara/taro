@@ -834,3 +834,4 @@ h3 { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-h2)
   .detail-body { padding: 32px 30px 30px; overflow: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .detail-card, .detail-spark { animation: none; } }
+.splash-inline { min-height: 50dvh; }

@@ -10,7 +10,7 @@ const ago = (iso: string) => {
   const d = Math.round(h / 24); return d === 1 ? 'ayer' : `hace ${d} días`;
 };
 
-/** Campanita: reacciones y comentarios en tus tiradas, y solicitudes de amistad. */
+/** Campanita: reacciones y comentarios en tus tiradas, corazones en tus comentarios y solicitudes de amistad. */
 export function Bell({ ctx }: { ctx: Ctx }) {
   const { snap } = ctx, me = snap.me!;
   const key = `taro-notif-seen-${me.id}`;
@@ -21,10 +21,12 @@ export function Bell({ ctx }: { ctx: Ctx }) {
 
   const items = useMemo<Notif[]>(() => {
     const mine = new Set(snap.readings.filter(r => r.user_id === me.id).map(r => r.id));
-    const toReading = (rid: string) => () => { ctx.go('hoy'); window.setTimeout(() => document.getElementById(`r-${rid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300); };
+    const toReading = (rid: string) => () => { ctx.go('amigos'); window.setTimeout(() => document.getElementById(`r-${rid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300); };
     const out: Notif[] = [];
     snap.reactions.filter(x => mine.has(x.reading_id) && x.user_id !== me.id).forEach(x => out.push({ id: `re-${x.reading_id}-${x.user_id}-${x.emoji}`, at: x.created_at || '', who: x.user_id, text: `reaccionó ${x.emoji} a tu tirada`, go: toReading(x.reading_id) }));
     snap.comments.filter(c => mine.has(c.reading_id) && c.user_id !== me.id).forEach(c => out.push({ id: `c-${c.id}`, at: c.created_at, who: c.user_id, text: `comentó: “${c.body.slice(0, 80)}${c.body.length > 80 ? '…' : ''}”`, go: toReading(c.reading_id) }));
+    const myComments = new Map(snap.comments.filter(c => c.user_id === me.id).map(c => [c.id, c]));
+    snap.commentLikes.filter(l => myComments.has(l.comment_id) && l.user_id !== me.id).forEach(l => { const c = myComments.get(l.comment_id)!; out.push({ id: `cl-${l.comment_id}-${l.user_id}`, at: l.created_at || '', who: l.user_id, text: `le dio 💜 a tu comentario “${c.body.slice(0, 60)}${c.body.length > 60 ? '…' : ''}”`, go: toReading(c.reading_id) }); });
     snap.friendships.filter(f => f.status === 'pending' && f.addressee === me.id).forEach(f => out.push({ id: `f-${f.id}`, at: new Date().toISOString(), who: f.requester, text: 'te envió una solicitud de amistad', go: () => ctx.go('amigos') }));
     return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
   }, [snap, me.id, ctx]);

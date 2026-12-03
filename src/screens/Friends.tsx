@@ -4,7 +4,8 @@ import { repo } from '../lib/repo';
 import type { ProfileHit } from '../lib/types';
 import { SIGN_GLYPH, SIGNS } from '../lib/astro';
 import { Avatar, Icon } from '../components/ui';
-import { BigThree } from '../components/Feed';
+import { BigThree, Feed } from '../components/Feed';
+import { Safe } from '../components/Safe';
 import { Character } from '../components/Character';
 
 const sg = (s: string | null) => (s ? `${SIGN_GLYPH[SIGNS.indexOf(s)]} ${s}` : '—');
@@ -16,7 +17,7 @@ export function Friends({ ctx, addHandle }: { ctx: Ctx; addHandle?: string | nul
   const incoming = snap.friendships.filter(f => f.status === 'pending' && f.addressee === me.id);
   const outgoing = snap.friendships.filter(f => f.status === 'pending' && f.requester === me.id);
   const other = (f: { requester: string; addressee: string }) => byId.get(f.requester === me.id ? f.addressee : f.requester);
-  const [q, setQ] = useState(addHandle || ''); const [hits, setHits] = useState<ProfileHit[]>([]); const [msg, setMsg] = useState(''); const [copied, setCopied] = useState(false);
+  const [q, setQ] = useState(addHandle || ''); const [hits, setHits] = useState<ProfileHit[]>([]); const [msg, setMsg] = useState(''); const [copied, setCopied] = useState(false); const [manage, setManage] = useState(!!addHandle);
   const timer = useRef<number | undefined>(undefined);
   const link = `${window.location.origin}${window.location.pathname}#/agregar/${me.handle}`;
 
@@ -32,9 +33,32 @@ export function Friends({ ctx, addHandle }: { ctx: Ctx; addHandle?: string | nul
 
   return (
     <div className="screen friends">
-      <header><p className="eyebrow">Tu gente en Taro</p><h1 className="h-display">Amigos</h1></header>
+      <header className="friends-head">
+        <div><p className="eyebrow">Tu gente en Taro</p><h1 className="h-display">Amigos</h1></div>
+        <button type="button" className="btn btn-light friends-add-btn" aria-expanded={manage} onClick={() => setManage(v => !v)}><Icon name={manage ? 'close' : 'plus'} size={18} />{manage ? 'Cerrar' : 'Agregar'}</button>
+      </header>
 
-      <div className="friends-grid">
+      {incoming.length > 0 && !manage && (
+        <button type="button" className="req-banner" onClick={() => setManage(true)}>
+          <span className="req-avatars">{incoming.slice(0, 3).map(f => { const p = other(f); return p ? <Avatar key={f.id} name={p.display_name} accent={p.accent} kind={p.avatar} size={32} /> : null; })}</span>
+          <span><b>{incoming.length === 1 ? `${other(incoming[0])?.display_name} quiere ser tu amigo` : `${incoming.length} solicitudes de amistad`}</b><span className="fine">Toca para responder</span></span>
+          <Icon name="right" size={18} />
+        </button>
+      )}
+
+      {accepted.length > 0 && (
+        <div className="people-strip" role="list" aria-label="Tus amigos">
+          {accepted.map(f => { const p = other(f); if (!p) return null; return (
+            <button key={f.id} role="listitem" type="button" className="strip-person" onClick={() => ctx.go('hoy', p.handle)}>
+              <Avatar name={p.display_name} accent={p.accent} kind={p.avatar} size={56} />
+              <span>{p.display_name.split(' ')[0]}</span>
+            </button>); })}
+        </div>
+      )}
+
+      <div className="friends-layout">
+        <div className="friends-feed"><Safe name="feed"><Feed ctx={ctx} /></Safe></div>
+        <aside className={`friends-manage${manage ? ' open' : ''}`}>
         <section className="panel">
           <h3>Agregar amigos</h3>
           <label className="search" style={{ marginTop: 12 }}><Icon name="search" size={18} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Busca por usuario o nombre" aria-label="Buscar personas" /></label>
@@ -98,6 +122,7 @@ export function Friends({ ctx, addHandle }: { ctx: Ctx; addHandle?: string | nul
             </ul>
           </>}
         </section>
+        </aside>
       </div>
     </div>
   );

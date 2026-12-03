@@ -4,10 +4,10 @@ import { repo } from '../lib/repo';
 import { Character } from './Character';
 
 const STEPS = [
-  { sel: '[data-tour="new"]', title: 'Aquí haces tu primera tirada', text: 'Taro baraja por ti, o registras las cartas de tu propio mazo. Tres cartas: amor, trabajo y lo personal.' },
-  { sel: '#recs-title', title: 'Tu recomendación del día', text: 'Una canción, un libro y una película según la energía de tus cartas.' },
-  { sel: '#feed-title', title: 'Las tiradas de tus amigos', text: 'Reacciona con emojis y comenta. Tú decides qué tiradas compartes y cuáles son solo para ti.' },
-  { sel: '[data-tour="menu"]', title: 'Tu perfil', text: 'Aquí encuentras a tus amigos, tu carta natal, tu personaje y tus ajustes.' },
+  { sel: '[data-tour="new"]', title: 'Aquí haces tu tirada', text: 'Taro baraja por ti, o registras las cartas de tu propio mazo. Es una lectura de energía general para guiar tu día.' },
+  { sel: '[data-tour="nav-diario"]', title: 'Tu diario', text: 'Cada tirada viene con una guía según tu carta natal y una pregunta para escribir. Aquí quedan todas tus reflexiones, el calendario lunar y tus patrones.' },
+  { sel: '[data-tour="nav-amigos"]', title: 'Tus amigos', text: 'Mira lo que comparten, reacciona, comenta y dale corazón a los comentarios. Tú decides qué compartes.' },
+  { sel: '[data-tour="menu"]', title: 'Tu perfil', text: 'Aquí encuentras tu carta natal, tu personaje y tus ajustes.' },
 ];
 
 /** Recorrido guiado la primera vez que entras. */

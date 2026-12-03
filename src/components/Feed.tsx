@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Ctx } from '../App';
 import { CARDS, energyLine, posOf, validCards, type Reading } from '../lib/tarot';
 import { EMOJIS, type Profile } from '../lib/types';
@@ -39,7 +39,7 @@ export function Feed({ ctx }: { ctx: Ctx }) {
   return (
     <section className="feed" aria-labelledby="feed-title">
       <div className="section-head">
-        <h2 id="feed-title" className="h2">Tus amigos</h2>
+        <h2 id="feed-title" className="h2">Lo que comparten</h2>
         <div className="seg seg-sm" role="group" aria-label="Filtrar feed">
           <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todo</button>
           <button type="button" aria-pressed={filter === 'friends'} onClick={() => setFilter('friends')}>Solo amigos</button>
@@ -49,7 +49,6 @@ export function Feed({ ctx }: { ctx: Ctx }) {
         <div className="feed-empty panel">
           <p><b>Todavía no tienes amigos en Taro.</b></p>
           <p className="muted">Busca a alguien por su usuario o comparte tu link para que te agreguen.</p>
-          <button className="btn btn-primary btn-sm" onClick={() => ctx.go('amigos', snap.me!.handle)}><Icon name="user" size={18} />Agregar amigos</button>
         </div>
       )}
       <ol className="feed-list">
@@ -64,6 +63,7 @@ export function FeedCard({ ctx, r, owner }: { ctx: Ctx; r: Reading; owner: Profi
   const reactions = snap.reactions.filter(x => x.reading_id === r.id);
   const comments = snap.comments.filter(c => c.reading_id === r.id);
   const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const byId = new Map(snap.members.map(m => [m.id, m]));
   const cards = validCards(r);
@@ -79,6 +79,11 @@ export function FeedCard({ ctx, r, owner }: { ctx: Ctx; r: Reading; owner: Profi
     try { await repo.comment(r.id, body); setText(''); setOpen(true); await ctx.refresh(); } catch { setErr('No se pudo comentar.'); }
     setBusy(false);
   }
+  async function like(id: string) {
+    const on = !snap.commentLikes.some(x => x.comment_id === id && x.user_id === meId);
+    try { await repo.toggleCommentLike(id, on); await ctx.refresh(); } catch { setErr('No se pudo dar corazón.'); }
+  }
+  function reply(name: string) { setText(t => (t.startsWith(`@${name} `) ? t : `@${name} ${t}`)); inputRef.current?.focus(); }
   async function del(id: string) { try { await repo.deleteComment(id); await ctx.refresh(); } catch { setErr('No se pudo borrar.'); } }
 
   return (
@@ -94,7 +99,8 @@ export function FeedCard({ ctx, r, owner }: { ctx: Ctx; r: Reading; owner: Profi
       <div className="fcard-cards">
         {cards.map((x, i) => <figure key={i}><TarotCard card={x} size="sm" i={i} /><figcaption>{posOf(r, i)}<span>{CARDS[x.c].name}</span></figcaption></figure>)}
       </div>
-      {showNote && <p className="fcard-note">{r.note}{mine && r.note_private && <span className="fine"> · nota solo para ti</span>}</p>}
+      {showNote && r.prompt && <p className="fcard-q">{r.prompt}</p>}
+      {showNote && <p className="fcard-note">{r.note}{mine && r.note_private && <span className="fine"> · solo para ti</span>}</p>}
       {r.tags.length > 0 && <div className="chips-row">{r.tags.map(t => <span key={t} className="chip">{t}</span>)}</div>}
 
       <div className="fcard-react" role="group" aria-label="Reacciones">
@@ -113,18 +119,36 @@ export function FeedCard({ ctx, r, owner }: { ctx: Ctx; r: Reading; owner: Profi
             return (
               <div key={c.id} className="cmt">
                 <Avatar name={a?.display_name || '?'} accent={a?.accent || '#ccc'} kind={a?.avatar} size={28} />
-                <p><b>{a ? (a.id === meId ? 'Tú' : a.display_name) : 'Alguien'}</b> {c.body}</p>
-                {(c.user_id === meId || mine) && <button type="button" className="icon-btn icon-btn-sm" aria-label="Borrar comentario" onClick={() => del(c.id)}><Icon name="close" size={14} /></button>}
+                <div className="cmt-body">
+                  <p><b>{a ? (a.id === meId ? 'Tú' : a.display_name) : 'Alguien'}</b> {c.body}</p>
+                  <div className="cmt-actions">
+                    <span className="fine">{cmtWhen(c.created_at)}</span>
+                    {c.user_id !== meId && a && <button type="button" className="cmt-link" onClick={() => reply(a.display_name.split(' ')[0])}>Responder</button>}
+                    {(c.user_id === meId || mine) && <button type="button" className="cmt-link" onClick={() => del(c.id)}>Borrar</button>}
+                  </div>
+                </div>
+                {(() => {
+                  const ls = snap.commentLikes.filter(x => x.comment_id === c.id), on = ls.some(x => x.user_id === meId);
+                  const who = ls.map(x => byId.get(x.user_id)?.display_name).filter(Boolean).join(', ');
+                  return <button type="button" className={`cmt-heart${on ? ' on' : ''}`} aria-pressed={on} aria-label={on ? 'Quitar corazón' : 'Dar corazón'} title={who || 'Dar corazón'} onClick={() => like(c.id)}><Icon name="heart" size={16} />{ls.length > 0 && <b>{ls.length}</b>}</button>;
+                })()}
               </div>
             );
           })}
           <form className="cmt-form" onSubmit={send}>
             <Avatar name={snap.me!.display_name} accent={snap.me!.accent} kind={snap.me!.avatar} size={30} />
-            <input value={text} maxLength={500} onChange={e => setText(e.target.value)} placeholder={mine ? 'Escribe un comentario…' : `Comenta la tirada de ${owner.display_name}…`} aria-label="Comentario" />
+            <input ref={inputRef} value={text} maxLength={500} onChange={e => setText(e.target.value)} placeholder={mine ? 'Escribe un comentario…' : `Comenta la tirada de ${owner.display_name}…`} aria-label="Comentario" />
             <button className="btn btn-primary btn-sm" disabled={busy || !text.trim()} aria-label="Enviar comentario"><Icon name="right" size={18} /></button>
           </form>
         </div>
       {err && <p className="auth-err">{err}</p>}
     </article>
   );
+}
+
+function cmtWhen(t?: string) {
+  if (!t) return '';
+  const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
+  if (m < 1) return 'ahora'; if (m < 60) return `${m} min`; const h = Math.round(m / 60); if (h < 24) return `${h} h`;
+  const d = Math.round(h / 24); return d < 7 ? `${d} d` : new Date(t).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
 }

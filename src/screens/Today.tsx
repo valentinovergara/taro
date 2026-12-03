@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Ctx } from '../App';
 import { CARDS, energyLine, dominantSuit, posOf, validCards, SUIT_LABEL, type Reading } from '../lib/tarot';
-import { readingSummary } from '../lib/meanings';
+import { dailyGuide } from '../lib/guide';
+import { JournalSheet } from '../components/JournalSheet';
 import { Character, SUIT_CHARACTER } from '../components/Character';
-import { TarotCard, Icon, Avatar } from '../components/ui';
+import { TarotCard, Icon } from '../components/ui';
 import { ShareStory } from '../components/ShareStory';
 import { Safe } from '../components/Safe';
 import { CardDetail } from './CardDetail';
-import { Feed, FeedCard } from '../components/Feed';
+import { FeedCard } from '../components/Feed';
 import { Recs } from '../components/Recs';
 
 export const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -20,92 +21,88 @@ function MyHome({ ctx }: { ctx: Ctx }) {
   const { readings, viewed } = ctx;
   const r = readings.find(x => x.date === todayIso()) || null;
   const [detail, setDetail] = useState<{ r: Reading; i: number } | null>(null);
-  const date = new Date();
+  const [share, setShare] = useState(false);
+  const [journal, setJournal] = useState(false);
   const suit = dominantSuit(r);
   const cards = r ? validCards(r) : [];
-
-  const [share, setShare] = useState(false);
-  const friends = ctx.snap.members.filter(m => m.id !== ctx.snap.me!.id);
+  const guide = useMemo(() => (r ? dailyGuide(r, viewed.natal || []) : null), [r, viewed.natal]);
+  const date = new Date();
+  const hour = date.getHours();
+  const hello = hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
 
   return (
-    <div className="screen today">
-      <header className="today-head">
+    <div className="screen home">
+      <header className="home-hello">
         <div>
-          <p className="eyebrow">{date.toLocaleDateString('es-CO', { weekday: 'long' })}</p>
-          <h1 className="hero-date"><span>{date.getDate()}</span> <em>{date.toLocaleDateString('es-CO', { month: 'long' })}</em></h1>
-          <p className="sub">{r ? `Tu tirada de hoy, ${viewed.display_name}` : `Hola, ${viewed.display_name}. ¿Qué te dicen las cartas hoy?`}</p>
+          <p className="home-hi">{hello},</p>
+          <h1 className="h-display">{viewed.display_name}</h1>
         </div>
+        <p className="home-date">{date.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <button type="button" className="btn btn-primary new-top" data-tour="new" onClick={() => ctx.openSheet()}><Icon name="plus" size={18} />Nueva tirada</button>
       </header>
 
       {!r ? (
-        <section className="mood-card mood-empty" aria-label="Tu tirada de hoy">
-          <div className="mood-art"><Character kind="nebula" size={150} className="float" /></div>
-          <div className="mood-copy">
-            <span className="chip chip-soft">Hoy</span>
+        <section className="hero-card hero-empty" aria-label="Tu tirada de hoy">
+          <div className="hero-copy">
+            <span className="pill">Hoy</span>
             <h2>Tu mesa está lista.</h2>
-            <p>Taro baraja por ti, o registra las cartas que te salieron en tu propio mazo.</p>
-            <button className="btn btn-primary" onClick={() => ctx.openSheet()}><Icon name="shuffle" />Hacer mi tirada</button>
+            <p>Saca tus cartas y deja que te guíen para escribir hoy.</p>
+            <button className="btn btn-light" data-tour="new" onClick={() => ctx.openSheet()}><Icon name="shuffle" size={18} />Hacer mi tirada</button>
           </div>
+          <Character kind="nebula" size={170} className="hero-ch float" aura={false} />
         </section>
       ) : (
-        <section className="board" aria-label="Tu tirada de hoy" style={{ '--suit': `var(--${suit || 'mayor'})` } as React.CSSProperties}>
-          <div className="board-cards spread" style={{ '--n': cards.length } as React.CSSProperties}>
-            {cards.map((x, i) => {
-              const c = CARDS[x.c];
-              return (
-                <figure className="slot" key={r.id + i}>
-                  <figcaption className="slot-label" style={{ '--suit': `var(--${c.suit})` } as React.CSSProperties}>{posOf(r, i)}</figcaption>
-                  <TarotCard card={x} i={i} size="lg" deal onClick={() => setDetail({ r, i })} label={`${c.name}: ver qué significa en ${posOf(r, i)}`} />
-                  <p className="slot-name">{c.name}{x.r && <span className="muted"> · invertida</span>}</p>
-                </figure>
-              );
-            })}
-          </div>
-          <div className="board-read">
-            <div className="board-mood">
-              <Character kind={suit ? SUIT_CHARACTER[suit] : 'nebula'} mood={suit === 'espadas' || suit === 'mayor' ? 'sleepy' : 'happy'} size={76} aura={false} className="float" />
-              <div>
-                <span className="chip chip-soft">{suit ? SUIT_LABEL[suit] : 'Tu energía'}{(r.tags || []).length ? ` · ${r.tags.join(' · ')}` : ''}</span>
+        <div className="home-grid">
+          <section className="hero-card" aria-label="Tu energía de hoy" style={{ '--suit': `var(--${suit || 'mayor'})` } as React.CSSProperties}>
+            <div className="hero-top">
+              <div className="hero-copy">
+                <span className="pill">Energía de hoy{suit ? ` · ${SUIT_LABEL[suit] || 'Mayores'}` : ''}</span>
                 <h2>{energyLine(r)}</h2>
               </div>
+              <Character kind={suit ? SUIT_CHARACTER[suit] : 'nebula'} size={96} className="hero-ch float" aura={false} />
             </div>
-            <p className="board-sum">{readingSummary(r)}</p>
-            {r.note && <blockquote className="board-note">{r.note}{r.note_private && <span className="fine"><Icon name="lock" size={13} /> solo para ti</span>}</blockquote>}
-            <p className="fine board-hint">Toca una carta para leerla con calma.</p>
-            <div className="board-actions">
-              <button type="button" className="btn btn-primary btn-ig" onClick={() => setShare(true)}><Icon name="insta" size={18} />Compartir en historia</button>
-              <button type="button" className="btn btn-ghost" onClick={() => ctx.openSheet(r)}><Icon name="edit" size={18} />Editar</button>
+            <div className="hero-cards" style={{ '--n': cards.length } as React.CSSProperties}>
+              {cards.map((x, i) => {
+                const c = CARDS[x.c], area = posOf(r, i);
+                return (
+                  <figure key={r.id + i}>
+                    <TarotCard card={x} i={i} size="lg" deal onClick={() => setDetail({ r, i })} label={`${c.name}: ver qué significa`} />
+                    <figcaption>{area && <span className="fine">{area} · </span>}{c.name}{x.r && <span className="fine"> · invertida</span>}</figcaption>
+                  </figure>
+                );
+              })}
             </div>
-          </div>
-        </section>
+          </section>
+
+          {guide && (
+            <section className="guide-card" aria-labelledby="guide-title" style={{ '--suit': `var(--${suit || 'mayor'})` } as React.CSSProperties}>
+              <p className="eyebrow" id="guide-title">Tu guía de hoy</p>
+              <p className="guide-lead">{guide.advice[0]}</p>
+              {guide.advice.slice(1).map((t, i) => <p key={i} className="guide-p">{t}</p>)}
+              <div className="guide-q-box">
+                <span className="guide-q-label"><Icon name="edit" size={15} />Para escribir</span>
+                <p className="guide-q">{r.prompt || guide.question}</p>
+                {r.note ? (
+                  <>
+                    <p className="guide-note">{r.note.length > 220 ? r.note.slice(0, 220).trimEnd() + '…' : r.note}</p>
+                    <button type="button" className="btn btn-light" onClick={() => setJournal(true)}><Icon name="edit" size={18} />Seguir escribiendo</button>
+                  </>
+                ) : <button type="button" className="btn btn-primary btn-journal" onClick={() => setJournal(true)}><Icon name="edit" size={18} />Escribe en tu diario</button>}
+              </div>
+              <div className="guide-actions">
+                <button type="button" className="chip-action" onClick={() => setShare(true)}><Icon name="insta" size={16} />Compartir</button>
+                <button type="button" className="chip-action" onClick={() => ctx.openSheet(r)}><Icon name="history" size={16} />Editar tirada</button>
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
-      <div className="home-cols">
-        <div className="home-main"><Safe name="feed"><Feed ctx={ctx} /></Safe></div>
-        <aside className="home-aside">
-          <Safe name="recs"><Recs ctx={ctx} today={r} /></Safe>
-          <section className="panel mini-friends" aria-labelledby="mf-title">
-            <div className="section-head"><h3 id="mf-title">Tu gente</h3><button type="button" className="link" onClick={() => ctx.go('amigos', ctx.snap.me!.handle)}>Ver todos</button></div>
-            {friends.length === 0 ? <p className="fine">Agrega a tus amigos para ver sus tiradas aquí.</p> : (
-              <ul>
-                {friends.slice(0, 6).map(f => {
-                  const last = ctx.snap.readings.filter(x => x.user_id === f.id).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-                  return (
-                    <li key={f.id}><button type="button" onClick={() => ctx.go('hoy', f.handle)}>
-                      <Avatar name={f.display_name} accent={f.accent} kind={f.avatar} size={40} />
-                      <span><b>{f.display_name}</b><span className="fine">{last ? (last.date === todayIso() ? `Hoy: ${energyLine(last)}` : 'Sin tirada hoy') : 'Aún no comparte tiradas'}</span></span>
-                      <Icon name="right" size={16} />
-                    </button></li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </aside>
-      </div>
+      <Safe name="recs"><Recs ctx={ctx} today={r} /></Safe>
+
       {detail && <CardDetail ctx={ctx} reading={detail.r} index={detail.i} onClose={() => setDetail(null)} />}
       {share && r && <ShareStory reading={r} name={viewed.display_name} onClose={() => setShare(false)} />}
+      {journal && r && guide && <JournalSheet ctx={ctx} reading={r} question={guide.question} onClose={() => setJournal(false)} />}
     </div>
   );
 }

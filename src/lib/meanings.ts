@@ -118,6 +118,7 @@ export function readingFor(c: CardDef, area: string): string {
   if (area === 'Amor') return i.love;
   if (area === 'Trabajo') return i.work;
   if (area === 'Personal' || area === 'Sombra') return i.self;
+  if (!area) return `${i.energy} ${i.self}`;
   return i.energy;
 }
 
@@ -140,6 +141,7 @@ export function readingSummary(r: Reading): string {
   validCards(r).forEach((x, i) => {
     const c = CARDS[x.c], area = posOf(r, i);
     const t = readingFor(c, area);
+    if (!area) { const e = cardInfo(c).energy.replace(/\.$/, ''); parts.push(`${c.name}${x.r ? ' (invertida)' : ''} trae ${e.charAt(0).toLowerCase() + e.slice(1)}.`); return; }
     const label = area === 'Amor' ? 'En el amor' : area === 'Trabajo' ? 'En el trabajo' : area === 'Personal' ? 'Contigo' : area;
     parts.push(`${label}, ${c.name}${x.r ? ' (invertida, su energía va más hacia adentro)' : ''}: ${t.charAt(0).toLowerCase() + t.slice(1)}`);
   });
@@ -159,6 +161,6 @@ for (const c of Object.values(CARDS)) {
 export function revealText(c: CardDef, area: string, rev?: boolean): string {
   const e = cardInfo(c).energy.replace(/\.$/, '');
   const base = readingFor(c, area);
-  const deep = base === cardInfo(c).energy ? '' : ` En el fondo, esta carta habla de ${e.charAt(0).toLowerCase() + e.slice(1)}.`;
+  const deep = !area || base === cardInfo(c).energy ? '' : ` En el fondo, esta carta habla de ${e.charAt(0).toLowerCase() + e.slice(1)}.`;
   return `${base}${deep}${rev ? ' Salió invertida: esa energía está más hacia adentro o algo la frena. Mírala con suavidad, sin juzgarte.' : ''}`;
 }

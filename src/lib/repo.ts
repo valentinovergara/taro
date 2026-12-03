@@ -1,6 +1,6 @@
 import { createClient, processLock, type SupabaseClient, type Session } from '@supabase/supabase-js';
 import type { Reading } from './tarot';
-import type { Comment, Friendship, Profile, ProfileHit, ProfileMeta, Reaction } from './types';
+import type { Comment, CommentLike, Friendship, Profile, ProfileHit, ProfileMeta, Reaction } from './types';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -21,6 +21,7 @@ export interface Snapshot {
   friendships: Friendship[];
   comments: Comment[];
   reactions: Reaction[];
+  commentLikes: CommentLike[];
   /** Datos privados del perfil propio: nacimiento, personas, patrones. */
   myMeta: ProfileMeta;
   context: string;
@@ -39,6 +40,7 @@ export interface Repo {
   comment(readingId: string, body: string): Promise<void>;
   deleteComment(id: string): Promise<void>;
   toggleReaction(readingId: string, emoji: string, on: boolean): Promise<void>;
+  toggleCommentLike(commentId: string, on: boolean): Promise<void>;
   searchProfiles(q: string): Promise<ProfileHit[]>;
   requestFriend(id: string): Promise<string>;
   acceptFriend(friendshipId: string): Promise<void>;
@@ -83,9 +85,9 @@ export const liveRepo: Repo = {
   mode: 'live',
   async load() {
     const sb = supabase!, s = await auth.session();
-    const empty: Snapshot = { me: null, members: [], readings: [], friendships: [], comments: [], reactions: [], myMeta: {}, context: '' };
+    const empty: Snapshot = { me: null, members: [], readings: [], friendships: [], comments: [], reactions: [], commentLikes: [], myMeta: {}, context: '' };
     if (!s) return empty;
-    const [pr, rd, fr, cm, rc, pn, rp] = await withTimeout(Promise.all([
+    const [pr, rd, fr, cm, rc, pn, rp, cl] = await withTimeout(Promise.all([
       sb.from('profiles').select('*'),
       sb.from('readings').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(500),
       sb.from('friendships').select('*'),
@@ -93,6 +95,7 @@ export const liveRepo: Repo = {
       sb.from('reactions').select('reading_id,user_id,emoji,created_at').limit(5000),
       sb.from('private_notes').select('context,meta').eq('user_id', s.user.id).maybeSingle(),
       sb.from('reading_private').select('reading_id,note'),
+      sb.from('comment_likes').select('comment_id,user_id,created_at').limit(5000),
     ]), 15000, 'La base de datos tardó demasiado en responder.');
     for (const r of [pr, rd]) if (r.error) throw r.error;
     const members = (pr.data || []) as Profile[];
@@ -100,13 +103,13 @@ export const liveRepo: Repo = {
     const readings = ((rd.data || []) as Reading[]).map(r => priv.has(r.id) ? { ...r, note: priv.get(r.id) || '', note_private: true } : r);
     return {
       me: members.find(m => m.id === s.user.id) || null, members, readings,
-      friendships: (fr.data || []) as Friendship[], comments: (cm.data || []) as Comment[], reactions: (rc.data || []) as Reaction[],
+      friendships: (fr.data || []) as Friendship[], comments: (cm.data || []) as Comment[], reactions: (rc.data || []) as Reaction[], commentLikes: (cl.data || []) as CommentLike[],
       myMeta: (pn.data?.meta as ProfileMeta) || {}, context: pn.data?.context || '',
     };
   },
   async saveReading(r) {
     const sb = supabase!, me = await uid();
-    const row = { date: r.date, cards: r.cards, positions: r.positions ?? null, tags: r.tags, note: r.note_private ? '' : r.note, visibility: r.visibility || 'friends', user_id: me };
+    const row = { date: r.date, cards: r.cards, positions: r.positions ?? null, tags: r.tags, note: r.note_private ? '' : r.note, visibility: r.visibility || 'friends', prompt: r.prompt ?? null, user_id: me };
     let id = r.id;
     if (id) { const { error } = await sb.from('readings').update(row).eq('id', id); if (error) throw error; }
     else { const { data, error } = await sb.from('readings').insert(row).select('id').single(); if (error) throw error; id = data.id; }
@@ -129,6 +132,11 @@ export const liveRepo: Repo = {
   },
   async comment(readingId, body) { const me = await uid(); const { error } = await supabase!.from('comments').insert({ reading_id: readingId, user_id: me, body }); if (error) throw error; },
   async deleteComment(id) { const { error } = await supabase!.from('comments').delete().eq('id', id); if (error) throw error; },
+  async toggleCommentLike(commentId, on) {
+    const me = await uid();
+    const q = on ? supabase!.from('comment_likes').insert({ comment_id: commentId, user_id: me }) : supabase!.from('comment_likes').delete().match({ comment_id: commentId, user_id: me });
+    const { error } = await q; if (error) throw error;
+  },
   async toggleReaction(readingId, emoji, on) {
     const me = await uid();
     const q = on ? supabase!.from('reactions').insert({ reading_id: readingId, user_id: me, emoji }) : supabase!.from('reactions').delete().match({ reading_id: readingId, user_id: me, emoji });
@@ -142,14 +150,14 @@ export const liveRepo: Repo = {
     let t: number | undefined;
     const ping = () => { window.clearTimeout(t); t = window.setTimeout(onChange, 250); };
     const ch = supabase!.channel('taro-live');
-    for (const table of ['readings', 'comments', 'reactions', 'friendships']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, ping);
+    for (const table of ['readings', 'comments', 'reactions', 'friendships', 'comment_likes']) ch.on('postgres_changes', { event: '*', schema: 'public', table }, ping);
     ch.subscribe();
     return () => { supabase!.removeChannel(ch); };
   },
 };
 
 /* ---------------- Modo demo (sin base de datos, guarda en este navegador) ---------------- */
-const LS = 'taro-demo-v2';
+const LS = 'taro-demo-v3';
 const today = new Date();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const ago = (n: number) => iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - n));
@@ -164,7 +172,7 @@ function seed(): Snapshot {
     me: v, members: [v, d, a], myMeta: { love: 'Diego', studio: 'tu estudio' }, context: '',
     friendships: [{ id: 'f1', requester: v.id, addressee: d.id, status: 'accepted' }, { id: 'f2', requester: a.id, addressee: v.id, status: 'accepted' }],
     readings: [
-      R('r1', v.id, ago(0), [['copas-1'], ['maj-18'], ['bastos-14']], ['Energía general'], 'Amor — el corazón está abierto y con ganas de dar.\n\nTrabajo — todavía hay niebla: no decidir hasta que aclare.'),
+      R('r1', v.id, ago(0), [['copas-1'], ['maj-18'], ['bastos-14']], [], 'Siento el corazón abierto, pero todavía hay niebla en lo que quiero decidir. Hoy no voy a forzar nada.', { positions: ['General'], prompt: '¿Qué miedo aparece hoy y qué hay detrás de él?' }),
       R('r4', d.id, ago(0), [['maj-19'], ['pentaculos-8'], ['copas-2']], ['Valentino'], 'Día de sol. Ejemplo de tirada de Diego.'),
       R('r6', a.id, ago(0), [['espadas-1'], ['maj-3'], ['bastos-6']], ['Trabajo'], 'Ejemplo de tirada de Angie.'),
       R('r2', v.id, ago(1), [['maj-17'], ['copas-11'], ['pentaculos-13']], ['Personal'], 'Una calma nueva después de semanas movidas.', { note_private: true }),
@@ -172,10 +180,11 @@ function seed(): Snapshot {
       R('r3', v.id, ago(4), [['espadas-3'], ['maj-6'], ['bastos-8']], ['Diego', 'Trabajo'], 'Ejemplo de tirada en modo demo.'),
     ],
     comments: [{ id: 'c1', reading_id: 'r4', user_id: v.id, body: '¡Qué buena energía! ☀️', created_at: ago(0) + 'T14:00:00Z' }, { id: 'c2', reading_id: 'r1', user_id: a.id, body: 'Esa Luna en el medio… ojo con las suposiciones 🌙', created_at: ago(0) + 'T15:00:00Z' }],
+    commentLikes: [{ comment_id: 'c2', user_id: d.id, created_at: ago(0) + 'T15:30:00Z' }],
     reactions: [{ reading_id: 'r4', user_id: a.id, emoji: '✨', created_at: ago(0) + 'T13:00:00Z' }, { reading_id: 'r4', user_id: v.id, emoji: '💜', created_at: ago(0) + 'T13:30:00Z' }, { reading_id: 'r1', user_id: d.id, emoji: '💜', created_at: ago(0) + 'T16:00:00Z' }],
   };
 }
-function read(): Snapshot { try { const s = localStorage.getItem(LS); if (s) return JSON.parse(s); } catch { /* ignore */ } const s = seed(); write(s); return s; }
+function read(): Snapshot { try { const s = localStorage.getItem(LS); if (s) { const j = JSON.parse(s); j.commentLikes = j.commentLikes || []; return j; } } catch { /* ignore */ } const s = seed(); write(s); return s; }
 function write(s: Snapshot) { try { localStorage.setItem(LS, JSON.stringify(s)); } catch { /* ignore */ } }
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(f => f());
@@ -196,6 +205,9 @@ export const demoRepo: Repo = {
   async saveContext(text) { mut(s => { s.context = text; }); },
   async comment(readingId, body) { mut(s => { s.comments.push({ id: 'c' + Date.now().toString(36), reading_id: readingId, user_id: s.me!.id, body, created_at: new Date().toISOString() }); }); },
   async deleteComment(id) { mut(s => { s.comments = s.comments.filter(c => c.id !== id); }); },
+  async toggleCommentLike(commentId, on) {
+    mut(s => { s.commentLikes = s.commentLikes.filter(x => !(x.comment_id === commentId && x.user_id === s.me!.id)); if (on) s.commentLikes.push({ comment_id: commentId, user_id: s.me!.id, created_at: new Date().toISOString() }); });
+  },
   async toggleReaction(readingId, emoji, on) {
     mut(s => { s.reactions = s.reactions.filter(x => !(x.reading_id === readingId && x.user_id === s.me!.id && x.emoji === emoji)); if (on) s.reactions.push({ reading_id: readingId, user_id: s.me!.id, emoji, created_at: new Date().toISOString() }); });
   },

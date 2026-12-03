@@ -38,3 +38,5 @@ export interface Comment { id: string; reading_id: string; user_id: string; body
 export interface Reaction { reading_id: string; user_id: string; emoji: string; created_at?: string }
 export interface ProfileHit { id: string; handle: string; display_name: string; accent: string; sun: string | null; moon: string | null; asc_sign: string | null; relation: 'friend' | 'sent' | 'received' | 'none' }
 export const EMOJIS = ['✨', '🔮', '💜', '🌙', '😮', '🙏'] as const;
+
+export interface CommentLike { comment_id: string; user_id: string; created_at?: string }

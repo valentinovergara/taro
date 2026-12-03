@@ -69,10 +69,15 @@ export interface Reading {
   visibility?: 'friends' | 'private';
   /** Solo en el cliente: la nota está oculta para los amigos. */
   note_private?: boolean;
+  /** Pregunta de journaling que acompañó la reflexión. */
+  prompt?: string | null;
   updated_at?: string;
   created_at?: string;
 }
-export const posOf = (r: Pick<Reading, 'positions'> | null | undefined, i: number) => (r?.positions || POSITIONS)[i] || POSITIONS[i];
+/** Las tiradas nuevas son de energía general: sin Amor/Trabajo/Personal. */
+export const GENERAL = 'General';
+export const isGeneral = (r: Pick<Reading, 'positions'> | null | undefined) => r?.positions?.[0] === GENERAL;
+export const posOf = (r: Pick<Reading, 'positions'> | null | undefined, i: number) => (isGeneral(r) ? '' : (r?.positions || POSITIONS)[i] || POSITIONS[i]);
 export const validCards = (r: Reading) => (r.cards || []).filter(x => x && CARDS[x.c]);
 
 /** Una frase corta que resume la energía de una tirada según sus palos. */

@@ -4,8 +4,7 @@ import type { Reading } from './lib/tarot';
 import type { Profile, ProfileMeta } from './lib/types';
 import { Icon, Avatar } from './components/ui';
 import { Today } from './screens/Today';
-import { Month } from './screens/Month';
-import { History } from './screens/History';
+import { Diary } from './screens/Diary';
 import { Sky } from './screens/Sky';
 import { Settings } from './screens/Settings';
 import { ReadingSheet } from './screens/ReadingSheet';
@@ -18,19 +17,21 @@ import { Tour } from './components/Tour';
 import { Safe } from './components/Safe';
 import { BigThree } from './components/Feed';
 
-export type View = 'hoy' | 'mes' | 'historial' | 'cielo' | 'carta' | 'ajustes' | 'amigos';
-const VIEWS: View[] = ['hoy', 'mes', 'historial', 'cielo', 'carta', 'ajustes', 'amigos'];
+export type View = 'hoy' | 'diario' | 'cielo' | 'carta' | 'ajustes' | 'amigos';
+const VIEWS: View[] = ['hoy', 'diario', 'cielo', 'carta', 'ajustes', 'amigos'];
+/** Rutas viejas que ahora viven en Diario. */
+const ALIAS: Record<string, View> = { mes: 'diario', historial: 'diario' };
 const NAV: { v: View; label: string; icon: string }[] = [
-  { v: 'hoy', label: 'Hoy', icon: 'today' }, { v: 'mes', label: 'Ciclos', icon: 'month' },
-  { v: 'historial', label: 'Historial', icon: 'history' }, { v: 'cielo', label: 'Cielo', icon: 'sky' },
+  { v: 'hoy', label: 'Hoy', icon: 'today' }, { v: 'diario', label: 'Diario', icon: 'history' },
+  { v: 'amigos', label: 'Amigos', icon: 'users' }, { v: 'cielo', label: 'Cielo', icon: 'sky' },
 ];
-const SIDE_EXTRA: { v: View; label: string; icon: string }[] = [{ v: 'carta', label: 'Carta natal', icon: 'chart' }, { v: 'amigos', label: 'Amigos', icon: 'users' }];
+const SIDE_EXTRA: { v: View; label: string; icon: string }[] = [{ v: 'carta', label: 'Carta natal', icon: 'chart' }];
 
 /** Rutas: #/  ·  #/<usuario>  ·  #/<usuario>/<vista>  ·  #/agregar/<usuario> */
 function parseHash(): { handle: string | null; view: View; add: string | null } {
   const [, h, v] = window.location.hash.replace(/^#/, '').split('/');
   if (h === 'agregar') return { handle: null, view: 'amigos', add: v || null };
-  return { handle: h || null, view: (VIEWS as string[]).includes(v) ? (v as View) : 'hoy', add: null };
+  return { handle: h || null, view: (VIEWS as string[]).includes(v) ? (v as View) : ALIAS[v] || 'hoy', add: null };
 }
 
 export interface Ctx {
@@ -119,7 +120,7 @@ export default function App() {
         <div className="side-top"><div className="logo"><span className="logo-orb" aria-hidden="true" />Taro</div><Bell ctx={ctx} /></div>
         <nav aria-label="Secciones">
           {[...NAV, ...SIDE_EXTRA].map(n => (
-            <button key={n.v} type="button" className="side-link" aria-current={isMine && view === n.v ? 'page' : undefined} onClick={() => go(n.v)}>
+            <button key={n.v} type="button" className="side-link" data-tour={`nav-${n.v}`} aria-current={isMine && view === n.v ? 'page' : undefined} onClick={() => go(n.v)}>
               <Icon name={n.icon} />{n.label}{n.v === 'amigos' && incoming > 0 && <span className="badge">{incoming}</span>}
             </button>
           ))}
@@ -155,8 +156,7 @@ export default function App() {
         )}
         <Safe key={view + route.handle} name={view} fallback={<div className="splash splash-inline"><p>Esta sección tuvo un problema.</p><button className="btn" onClick={() => window.location.reload()}>Recargar</button></div>}>
         {view === 'hoy' && <Today ctx={ctx} />}
-        {view === 'mes' && <Month ctx={ctx} />}
-        {view === 'historial' && <History ctx={ctx} />}
+        {view === 'diario' && <Diary ctx={ctx} />}
         {view === 'cielo' && <Sky ctx={ctx} />}
         {view === 'carta' && <Natal ctx={ctx} />}
         {view === 'ajustes' && <Settings ctx={ctx} />}
@@ -212,7 +212,7 @@ function UserMenu({ ctx, incoming, placement }: { ctx: Ctx; incoming: number; pl
 }
 
 function NavBtn({ n, active, onClick }: { n: { label: string; icon: string }; active: boolean; onClick: () => void }) {
-  return <button type="button" className="nav-btn" aria-current={active ? 'page' : undefined} onClick={onClick}><Icon name={n.icon} /><span>{n.label}</span></button>;
+  return <button type="button" className="nav-btn" data-tour={`nav-${n.label.toLowerCase()}`} aria-current={active ? "page" : undefined} onClick={onClick}><Icon name={n.icon} /><span>{n.label}</span></button>;
 }
 
 function DemoBar({ snap }: { snap: Snapshot }) {

@@ -24,8 +24,9 @@
   --diego-ink: #1c7552;
   --diego-soft: #dcf4ea;
   --acc: var(--valentino);
-  --acc-ink: var(--valentino-ink);
-  --acc-soft: var(--valentino-soft);
+  /* Se derivan del color que elige cada persona (applyAccent cambia --acc). */
+  --acc-ink: color-mix(in srgb, var(--acc) 40%, #241a33);
+  --acc-soft: color-mix(in srgb, var(--acc) 22%, #fff);
 
   /* Palos */
   --copas: #f5a9ce;
@@ -72,6 +73,5 @@
   --safe-t: env(safe-area-inset-top, 0px);
 }
 
-[data-who='diego'] { --acc: var(--diego); --acc-ink: var(--diego-ink); --acc-soft: var(--diego-soft); }
 
 /* Taro es solo en modo claro. */

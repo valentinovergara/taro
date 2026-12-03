@@ -15,6 +15,7 @@ import { Character } from './components/Character';
 import { Bell } from './components/Bell';
 import { Tour } from './components/Tour';
 import { Safe } from './components/Safe';
+import { applyAccent } from './lib/theme';
 import { BigThree } from './components/Feed';
 
 export type View = 'hoy' | 'diario' | 'cielo' | 'carta' | 'ajustes' | 'amigos';
@@ -87,10 +88,8 @@ export default function App() {
     return snap.members.find(m => m.handle === route.handle) || snap.me;
   }, [snap, route.handle]);
 
-  useEffect(() => {
-    document.documentElement.dataset.who = viewed?.accent?.toLowerCase() === '#69cda6' ? 'diego' : 'valentino';
-    if (viewed) document.documentElement.style.setProperty('--acc', viewed.accent);
-  }, [viewed]);
+  // El color secundario de la interfaz es siempre el tuyo; el perfil de un amigo se marca con su cabecera de color.
+  useEffect(() => { applyAccent(snap?.me?.accent); }, [snap?.me?.accent]);
 
   const go = useCallback((view: View, handle?: string) => {
     const h = handle || snap?.me?.handle || '';

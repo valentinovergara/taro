@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { auth, repo } from '../lib/repo';
 import type { Snapshot } from '../lib/repo';
 import type { ProfileHit } from '../lib/types';
 import { Character } from '../components/Character';
+import { Avatar } from '../components/ui';
+import { ACCENTS, applyAccent } from '../lib/theme';
 import { BirthForm } from '../components/BirthForm';
 import { computeChart, chartToPlacements, type Birth } from '../lib/natal';
 
@@ -89,13 +91,13 @@ export function NewPassword({ onDone }: { onDone: () => void }) {
   );
 }
 
-const ACCENTS = [['#B58CE7', 'Lavanda'], ['#69CDA6', 'Menta'], ['#F5A9CE', 'Rosa'], ['#94BFF2', 'Cielo'], ['#F7AC87', 'Durazno']];
 
 export function Onboarding({ snap, onDone }: { snap: Snapshot; onDone: () => void }) {
   const me = snap.me, myMeta = snap.myMeta;
   const isDiego = /#\/diego/.test(window.location.hash);
   const [name, setName] = useState(isDiego ? 'Diego' : ''); const [handle, setHandle] = useState(isDiego ? 'diego' : '');
   const [accent, setAccent] = useState(isDiego ? ACCENTS[1][0] : ACCENTS[0][0]);
+  useEffect(() => { applyAccent(accent); }, [accent]);
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
   const needsBirth = !!me && !me.natal?.length && !myMeta.birth && !myMeta.birth_skipped;
@@ -125,14 +127,17 @@ export function Onboarding({ snap, onDone }: { snap: Snapshot; onDone: () => voi
     <div className="auth">
       <div className="auth-card">
         <ol className="steps" aria-label="Pasos">{['Perfil', 'Nacimiento', 'Amigos'].map((s, i) => <li key={s} aria-current={['profile', 'birth', 'friends'][i] === step ? 'step' : undefined}>{s}</li>)}</ol>
-        <Character kind={step === 'profile' ? 'star' : step === 'birth' ? 'sun' : 'planet'} size={130} className="float" />
+        {step === 'profile'
+          ? <span className="float onb-avatar"><Avatar name={name.trim() || 'Taro'} accent={accent} size={120} /></span>
+          : <Character kind={step === 'birth' ? 'sun' : 'planet'} size={130} className="float" />}
         {step === 'profile' && (
           <form onSubmit={saveProfile}>
             <h1 className="h-display">Hola, ¿quién eres?</h1>
             <label className="field">Nombre<input required value={name} onChange={e => { setName(e.target.value); setHandle(slug(e.target.value)); }} /></label>
             <label className="field">Usuario para tu link<input required pattern="[a-z0-9-]{2,24}" value={handle} onChange={e => setHandle(slug(e.target.value))} /></label>
             <fieldset className="field accents"><legend>Tu color</legend>
-              {ACCENTS.map(([c, n]) => <button type="button" key={c} className="accent-dot" style={{ background: c }} aria-pressed={accent === c} aria-label={n} onClick={() => setAccent(c)} />)}
+              {ACCENTS.map(([c, n]) => <button type="button" key={c} className="accent-dot" style={{ background: c }} aria-pressed={accent === c} aria-label={n} title={n} onClick={() => setAccent(c)} />)}
+              <p className="fine accent-hint">Tiñe la app y el fondo de tu personaje. Puedes cambiarlo cuando quieras en Ajustes.</p>
             </fieldset>
             <button className="btn btn-primary btn-block" disabled={busy}>Continuar</button>
           </form>

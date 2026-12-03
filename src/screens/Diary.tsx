@@ -84,6 +84,7 @@ export function Diary({ ctx }: { ctx: Ctx }) {
                         <span className="fine">{validCards(r).map((x, i) => `${posOf(r, i) ? posOf(r, i) + ': ' : ''}${CARDS[x.c].name}${x.r ? ' (inv.)' : ''}`).join(' · ')}</span>
                       </div>
                     </div>
+                    {r.tags.length > 0 && <div className="entry-tags">{r.tags.map(t => <span key={t} className="chip">{t}</span>)}</div>}
                     {question && <p className="entry-q">{question}</p>}
                     {r.note ? <p className="entry-note">{r.note}</p> : mine && <p className="entry-empty">Aún no escribes nada para este día.</p>}
                     {mine && (

@@ -18,7 +18,13 @@ export function Settings({ ctx }: { ctx: Ctx }) {
   const [copied, setCopied] = useState('');
   const [pw, setPw] = useState(''); const [pwMsg, setPwMsg] = useState('');
   const [av, setAv] = useState<CharacterKind>(me.avatar || defaultKind(me.display_name)); const [accent, setAccent] = useState(me.accent);
+  const [noRev, setNoRev] = useState(!!ctx.snap.myMeta.no_reversed); const [revMsg, setRevMsg] = useState('');
   const base = window.location.origin + window.location.pathname;
+  async function toggleRev(v: boolean) {
+    setNoRev(!v); setRevMsg('');
+    try { await repo.saveMyMeta({ ...ctx.snap.myMeta, no_reversed: !v }); await ctx.refresh(); setRevMsg('Guardado.'); }
+    catch { setNoRev(v); setRevMsg('No se pudo guardar.'); }
+  }
 
   async function save() {
     try {
@@ -57,7 +63,13 @@ export function Settings({ ctx }: { ctx: Ctx }) {
           <button className="btn btn-primary" onClick={save}>Guardar</button> <span className="fine" aria-live="polite">{msg}</span>
         </section>
         <section className="panel">
-          <h3>Amigos</h3>
+          <h3>Tus tiradas</h3>
+          <label className="switch-row">
+            <span><b>Usar cartas invertidas</b><span className="fine">{noRev ? 'Apagado: todas las cartas salen derechas y no verás la opción de invertirlas.' : 'Encendido: al barajar pueden salir invertidas y puedes marcarlas al registrar tus cartas.'}</span></span>
+            <input type="checkbox" role="switch" className="switch" checked={!noRev} onChange={e => toggleRev(e.target.checked)} />
+          </label>
+          <span className="fine" aria-live="polite">{revMsg}</span>
+          <h3 style={{ marginTop: 24 }}>Amigos</h3>
           <p className="muted">{ctx.snap.friendships.filter(f => f.status === 'accepted').length} amigos en Taro.</p>
           <button className="btn btn-ghost btn-sm" onClick={() => ctx.go('amigos', me.handle)}><Icon name="users" size={18} />Ver y agregar amigos</button>
           <h3 style={{ marginTop: 24 }}>Tu link de invitación</h3>

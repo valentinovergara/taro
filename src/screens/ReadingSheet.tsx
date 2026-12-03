@@ -14,7 +14,7 @@ export function ReadingSheet({ ctx, reading, onClose }: { ctx: Ctx; reading: Rea
   const editing = !!reading;
   const [step, setStep] = useState<Step>(editing ? 'note' : 'setup');
   const [mode, setMode] = useState<'random' | 'manual'>('random');
-  const [count, setCount] = useState(3); const [allowRev, setAllowRev] = useState(true);
+  const [count, setCount] = useState(3); const noRev = !!ctx.meta.no_reversed; const [allowRev, setAllowRev] = useState(!noRev);
   const [date, setDate] = useState(reading?.date || todayIso());
   const [cards, setCards] = useState<DrawnCard[]>(() => reading ? validCards(reading).map(x => ({ ...x })) : []);
   const [revealed, setRevealed] = useState<number>(editing ? 99 : 0);
@@ -41,7 +41,7 @@ export function ReadingSheet({ ctx, reading, onClose }: { ctx: Ctx; reading: Rea
     const ids = CARD_LIST.map(c => c.id), rnd = new Uint32Array(ids.length + count);
     crypto.getRandomValues(rnd);
     for (let i = ids.length - 1; i > 0; i--) { const j = rnd[i] % (i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    setCards(ids.slice(0, count).map((c, k) => ({ c, r: allowRev && rnd[ids.length + k] % 4 === 0 })));
+    setCards(ids.slice(0, count).map((c, k) => ({ c, r: !noRev && allowRev && rnd[ids.length + k] % 4 === 0 })));
     setRevealed(0); setStep('shuffle');
     window.setTimeout(() => setStep('reveal'), reduce ? 50 : 2300);
   }
@@ -87,7 +87,7 @@ export function ReadingSheet({ ctx, reading, onClose }: { ctx: Ctx; reading: Rea
               <div className="chips-row">{[3, 4, 5, 6].map(n => <button type="button" key={n} className="chip-btn" aria-pressed={count === n} onClick={() => setCount(n)}>{n}</button>)}</div>
               <p className="fine">{POSITIONS.slice(0, count).join(' · ')}</p>
             </div>
-            {mode === 'random' && <label className="check"><input type="checkbox" checked={allowRev} onChange={e => setAllowRev(e.target.checked)} /> Pueden salir invertidas</label>}
+            {mode === 'random' && !noRev && <label className="check"><input type="checkbox" checked={allowRev} onChange={e => setAllowRev(e.target.checked)} /> Pueden salir invertidas</label>}
             <label className="field">Fecha<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
             <div className="sheet-actions"><button type="button" className="btn btn-primary" onClick={begin}>{mode === 'random' ? <><Icon name="shuffle" size={18} />Barajar</> : <>Elegir cartas<Icon name="right" size={18} /></>}</button></div>
           </div>
@@ -111,7 +111,7 @@ export function ReadingSheet({ ctx, reading, onClose }: { ctx: Ctx; reading: Rea
                     <button type="button" className={`pick-card${c ? ' has' : ''}${x.r ? ' is-rev' : ''}`} onClick={() => setPicking(i)} aria-label={c ? `Cambiar ${c.name}` : `Elegir carta de ${pos(i)}`}>
                       {c ? <img src={cardImg(c.id)} alt="" /> : <Icon name="plus" size={26} />}
                     </button>
-                    {c && <button type="button" className={`rev-toggle${x.r ? ' on' : ''}`} aria-pressed={!!x.r} onClick={() => setCards(cards.map((y, k) => (k === i ? { ...y, r: !y.r } : y)))}><Icon name="flip" size={16} />Invertida</button>}
+                    {c && !noRev && <button type="button" className={`rev-toggle${x.r ? ' on' : ''}`} aria-pressed={!!x.r} onClick={() => setCards(cards.map((y, k) => (k === i ? { ...y, r: !y.r } : y)))}><Icon name="flip" size={16} />Invertida</button>}
                   </div>
                 );
               })}

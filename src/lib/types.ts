@@ -14,6 +14,8 @@ export interface ProfileMeta {
   birth_skipped?: boolean;
   onboarded?: boolean;
   tour_done?: boolean;
+  /** true si la persona no usa cartas invertidas */
+  no_reversed?: boolean;
 }
 
 export interface Profile {
